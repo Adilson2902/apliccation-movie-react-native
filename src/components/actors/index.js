@@ -1,40 +1,15 @@
 import * as React from 'react';
-import { View,Image ,Text} from 'react-native';
+import MovieCreditCard from '../MovieCreditCard';
 
-import CardView from 'react-native-cardview'
- 
-export default function MyFavActors (props)  {
-   
-
-
+export default function MyFavActors({original_name, character, profile_path}) {
+  const name = typeof original_name === 'string' ? original_name.trim() : '';
+  const role = typeof character === 'string' ? character.trim() : '';
   return (
-    <View>
-      <CardView >
-      <View style={{flexDirection:"row",alignItems:"center",margin:10,borderWidth:1}}>
-
-     <View style={{width:"35%",justifyContent:"center",marginLeft:10}}>
-
-    
-       <Image
-           style={{
-               width: "80%",
-               height: 158,
-               margin: 5
-             }}
-           source={{
-             uri: `https://image.tmdb.org/t/p/w500${props.profile_path}`,
-           }}
-         />
-      </View>
-     <View style={{width:"35%",justifyContent:"center"}}>
-         <Text style={{margin:2,textAlign:"center"}}>Personagem {props.character}</Text>
-         <Text style={{margin:3,textAlign:"center"}}>Nome {props.original_name}</Text>
-     </View>
-    </View>
-    </CardView>
-    </View>
+    <MovieCreditCard
+      image={profile_path}
+      title={name || 'Nome não informado'}
+      subtitle={role ? 'Personagem: ' + role : 'Personagem não informado'}
+      placeholder="Sem foto"
+    />
   );
-};
-
-
-
+}
