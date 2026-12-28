@@ -14,7 +14,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { profile, evaluate, format, delta, save, recover, find, report } from './model';
+import GoalExplorer from './GoalExplorer';
+import { defaults } from './goals';
+import { copyName, profile, evaluate, format, delta, save, recover, find, report } from './model';
 import storage from '@react-native-async-storage/async-storage';
 
 const accent = profile.color;
@@ -22,6 +24,10 @@ const storageKey = '@apliccation-movie-react-native/scenarios:v1';
 const blank = () => ({ name: '', note: '', values: profile.inputs.map(() => '') });
 const from = (row) => ({ name: row.name, note: row.note || '', values: row.values.slice() });
 
+/**
+ * @param {{ label: string, onPress: () => void, primary?: boolean, selected?: boolean,
+ *   danger?: boolean, disabled?: boolean, hint?: string }} props
+ */
 function Action({
   label,
   onPress,
@@ -52,6 +58,11 @@ function Action({
   );
 }
 
+/**
+ * @param {{ label: string, text: string, change: (value: string) => void,
+ *   keyboardType?: import('react-native').KeyboardTypeOptions, maxLength?: number,
+ *   error?: string, multiline?: boolean, placeholder?: string }} props
+ */
 function Entry({
   label,
   text,
@@ -98,6 +109,8 @@ export default function ScenarioBook() {
   const [confirm, setConfirm] = useState(false);
   const [ready, setReady] = useState(!storage);
   const [tried, setTried] = useState(false);
+  const [options, setOptions] = useState(defaults);
+  const [originalDraft, setOriginalDraft] = useState(null);
   const scroll = useRef(null);
   const busy = useRef(false);
   const result = evaluate(draft.values);
@@ -141,8 +154,12 @@ export default function ScenarioBook() {
       }
       setUndo(canUndo ? { history, basis } : null);
       setHistory(next);
+      if (!canUndo || (originalDraft?.id && !next.some((row) => row.id === originalDraft.id)))
+        setOriginalDraft(null);
       if (!next.some((row) => row.id === basis)) setBasis(null);
-      if (draft.id && !next.some((row) => row.id === draft.id)) setDraft(from(draft));
+      setDraft((latest) =>
+        latest.id && !next.some((row) => row.id === latest.id) ? from(latest) : latest,
+      );
       setStatus(feedback);
       return true;
     } catch {
@@ -153,15 +170,34 @@ export default function ScenarioBook() {
       setPending(false);
     }
   }
+  function applyVariation(values) {
+    setOriginalDraft(draft);
+    setDraft({
+      ...from(draft),
+      values: values.slice(),
+      name: copyName(history, draft.name || 'Simulação'),
+    });
+    setTried(false);
+    go('calc');
+  }
+  function restoreVariation() {
+    const sameRecord = history.find((row) => row.id === originalDraft.id);
+    setDraft(sameRecord ? originalDraft : from(originalDraft));
+    setOriginalDraft(null);
+    setTried(false);
+    setStatus('Rascunho recuperado.');
+  }
   function edit(row, asCopy) {
+    setOriginalDraft(null);
     const next = from(row);
-    if (asCopy) next.name = (next.name.slice(0, 41) + ' · cópia').trim();
+    if (asCopy) next.name = copyName(history, next.name);
     else next.id = row.id;
     setDraft(next);
     setTried(false);
     go('calc');
   }
   function reset(next) {
+    setOriginalDraft(null);
     setDraft(next);
     setStatus('');
     setTried(false);
@@ -180,7 +216,8 @@ export default function ScenarioBook() {
     try {
       const next = save(history, draft);
       if (await persist(next, 'Salvo. Abra a lista para comparar ou fazer uma cópia.')) {
-        setDraft({ ...from(next[0]), id: next[0].id });
+        setOriginalDraft(null);
+        setDraft((latest) => latest === draft ? { ...from(next[0]), id: next[0].id } : latest);
       }
     } catch (error) {
       setStatus(error.message);
@@ -234,6 +271,12 @@ export default function ScenarioBook() {
                     onPress={() => go('calc')}
                   />
                   <Action
+                    label="Metas"
+                    selected={section === 'goals'}
+                    onPress={() => go('goals')}
+                    disabled={pending}
+                  />
+                  <Action
                     label={'Salvos (' + history.length + ')'}
                     selected={section === 'history'}
                     onPress={() => go('history')}
@@ -254,14 +297,28 @@ export default function ScenarioBook() {
                     onPress={async () => {
                       if (await persist(undo.history, 'Alteração desfeita.', false)) {
                         setBasis(undo.basis);
-                        setDraft(from(draft));
+                        setDraft((latest) => from(latest));
                       }
                     }}
                   />
                 )}
-                {section === 'calc' ? (
+                {section === 'goals' ? (
+                  <GoalExplorer
+                    Action={Action}
+                    options={options}
+                    change={setOptions}
+                    draft={draft}
+                    filtered={rows}
+                    apply={applyVariation}
+                    simulate={() => go('calc')}
+                  />
+                ) : section === 'calc' ? (
                   <>
                     <Text style={s.help}>{profile.intro}</Text>
+                    {originalDraft && (
+                      <Action label="Desfazer aplicação da meta"
+                        disabled={pending} onPress={restoreVariation} />
+                    )}
                     <Text style={s.heading} accessibilityRole="header">
                       Ponto de partida
                     </Text>

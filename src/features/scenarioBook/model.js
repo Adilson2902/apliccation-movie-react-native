@@ -24,6 +24,7 @@ const profile = {
     { name: 'Madrugada', values: ['23', '10', '125', '95', '90', '10'] },
   ],
 };
+/** @param {number[]} values */
 const calculate = ([h, m, a, b, c, rest]) => {
   const n = 1 + Number(b > 0) + Number(c > 0),
     pauses = (n - 1) * rest,
@@ -105,7 +106,23 @@ function nameKey(text) {
     .trim();
 }
 
+function copyName(history, title) {
+  const occupied = new Set(history.map((item) => nameKey(item.name)));
+  const stem = title.trim().replace(/\s+/g, ' ') || 'Simulação';
+  let sequence = 1;
+  for (;;) {
+    const suffix = ' · cópia' + (sequence > 1 ? ' ' + sequence : '');
+    const cut = stem.slice(0, 50 - suffix.length).replace(/[\uD800-\uDBFF]$/, '').trim();
+    const proposed = cut + suffix;
+    if (!occupied.has(nameKey(proposed))) return proposed;
+    sequence++;
+  }
+}
+
 function save(history, draft) {
+  if (!Array.isArray(draft.values) || draft.values.length !== profile.inputs.length ||
+      !draft.values.every((x) => typeof x === 'string' && x.length <= 12))
+    throw Error('Confira as entradas antes de salvar.');
   const name = draft.name.trim().replace(/\s+/g, ' ');
   if (!name || name.length > 50) throw Error('Dê um nome de até 50 caracteres.');
   if (history.some((r) => r.id !== draft.id && nameKey(r.name) === nameKey(name)))
@@ -114,8 +131,10 @@ function save(history, draft) {
   const current = history.find((r) => r.id === draft.id);
   if (!current && history.length >= limit)
     throw Error('Limite de 25 registros. Remova um antes de salvar.');
+  let available = 1;
+  while (history.some((r) => r.id === available)) available++;
   const next = {
-    id: current ? current.id : 1 + history.reduce((n, r) => Math.max(n, r.id), 0),
+    id: current ? current.id : available,
     name,
     note: draft.note.trim().slice(0, 240),
     values: draft.values.slice(),
@@ -129,6 +148,7 @@ function recover(data) {
   const rows = JSON.parse(data);
   if (!Array.isArray(rows) || rows.length > limit) throw Error('Arquivo incompatível.');
   const ids = new Set();
+  const names = new Set();
   for (const row of rows) {
     if (
       !row ||
@@ -138,6 +158,7 @@ function recover(data) {
       ids.has(row.id) ||
       typeof row.name !== 'string' ||
       !nameKey(row.name) ||
+      names.has(nameKey(row.name)) ||
       row.name.length > 50 ||
       typeof row.note !== 'string' ||
       row.note.length > 240 ||
@@ -149,6 +170,7 @@ function recover(data) {
     )
       throw Error('Registro inválido.');
     ids.add(row.id);
+    names.add(nameKey(row.name));
   }
   return rows;
 }
@@ -186,4 +208,4 @@ function report(draft, reference) {
     profile.intro,
   ].join('\n');
 }
-module.exports = { profile, parse, evaluate, format, delta, save, recover, find, report };
+module.exports = { copyName, profile, parse, evaluate, format, delta, save, recover, find, report };
